@@ -1,4 +1,4 @@
-name: B24.3 disposable PostgreSQL certification
+name: B24.3 and B24.4 disposable PostgreSQL certification
 on:
   pull_request:
   push:
@@ -62,3 +62,15 @@ jobs:
           PGDATABASE: foodify_synthetic
           FOODIFY_DISPOSABLE_POSTGRES: 'yes'
         run: bash tests/b243-postgres.sh
+      - name: Run transactional event and recovery tests
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b244-postgres.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Certify guarded worker adapter
+        run: node tests/b244-adapter.mjs
