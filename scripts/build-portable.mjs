@@ -5,17 +5,13 @@ for(const n of ['twin.js','twin-model.js','twin.css','style.css','enterprise.css
 copyFileSync('web/twin-preview.html',out+'/twin.html');
 mkdirSync(out+'/assets');
 for(const n of ['human.png','food.png'])copyFileSync('web/assets/'+n,out+'/assets/'+n);
-// The static review has no governed API: route all workflow CTAs to actual static destinations.
+// The static review has no governed API: send workspace users to the existing authenticated Foodify host.
 const landing=readFileSync('web/landing.html','utf8')
- .replaceAll('href="/workspace.html"','href="/portability.html"')
+ .replaceAll('href="/workspace.html"','href="https://foodify-ai-demo.olufemi-adey-1577.chatgpt.site/workspace.html"')
  .replaceAll('href="/prototype"','href="/twin.html"')
- .replaceAll('Enter workspace','Cloud readiness')
  .replaceAll('Explore the experience','Explore the digital twin')
- .replaceAll('Explore the governed workspace','Explore cloud readiness')
- .replaceAll('Explore the workspace','Explore cloud readiness')
- .replaceAll('Enterprise workspace','Cloud readiness')
  .replaceAll('Interactive prototype','Digital twin simulator')
- .replace('Authorized demo users can explore sponsor, food company, merchant and institution workflows in the enterprise workspace or the browser-local prototype.','This protected static review illustrates the partner ecosystem. Operational workflows remain on the separately governed Foodify sandbox.')
+ .replace('Authorized demo users can explore sponsor, food company, merchant and institution workflows in the enterprise workspace or the browser-local prototype.','Open Workspace to access the separately authenticated Foodify sandbox. Operational workflows are available only to authorized demo users.')
  .replace('Private product demonstration · Synthetic data only · No live prizes, funds or enrollment','Protected static review · Synthetic data only · No live prizes, funds or enrollment');
 writeFileSync(out+'/index.html',landing);writeFileSync(out+'/landing.html',landing);
 copyFileSync('web/portability-preview.html',out+'/portability.html');

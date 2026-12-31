@@ -12,7 +12,12 @@ for(const f of readdirSync('web').filter(f=>f.endsWith('.js'))){
  }
 }
 for(const [path,base] of [['web/landing.html','web'],['vercel-preview/index.html','vercel-preview'],['vercel-preview/landing.html','vercel-preview']]){
- const s=read(path);assert.match(s,/<header class="site-header">/);assert.match(s,/<nav id="main-nav"/);assert.match(s,/<footer class="site-footer">/);
+ const s=read(path);
+ assert.doesNotMatch(s,/cloud readiness/i,path+' landing must prioritize workspace');
+ const workspace=base==='web'?'/workspace.html':'https://foodify-ai-demo.olufemi-adey-1577.chatgpt.site/workspace.html';
+ assert.ok(s.includes('href="'+workspace+'">Workspace</a>'),path+' workspace CTA');
+ assert.equal([...s.matchAll(/href="([^"]+)"[^>]*>(?:Workspace|Explore the governed workspace|Explore the workspace|Enterprise workspace)<\/a>/g)].filter(m=>m[1]===workspace).length,4,path+' all four workspace links');
+ assert.match(s,/<header class="site-header">/);assert.match(s,/<nav id="main-nav"/);assert.match(s,/<footer class="site-footer">/);
  assert.match(s,/aria-controls="main-nav" aria-expanded="false"/);assert.equal([...s.matchAll(/class="brand" href="\/landing.html"/g)].length,2);
  for(const [,href] of s.matchAll(/href="([^"]+)"/g)){
   if(href.startsWith('#'))assert.match(s,new RegExp('id="'+href.slice(1)+'"'),href);
