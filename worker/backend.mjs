@@ -121,6 +121,9 @@ async function iamUpdate(db,tenant,subject,fn,{accept=false}={}){for(let i=0;i<5
 function iamAdmin(m){need(m?.role==='Administrator','Administrator role required',403)}
 async function iamApi(request,env,owner){const u=new URL(request.url),db=env.DB,email=iamEmail(request.headers.get('oai-authenticated-user-email')),action=u.pathname.slice('/api/iam/'.length);need(iamEmailShape(email),'Verified platform email required',401);const configured=iamEmail(env.FD_OWNER_EMAIL);need(iamEmailShape(configured),'Enterprise identity configuration unavailable',503);let body={};if(request.method==='POST'){body=await request.json();need(body&&typeof body==='object'&&JSON.stringify(body).length<5000,'Invalid request')}
  const ownTenant=await digest('fd-iam-v1|'+owner);const tenant=body.tenant||u.searchParams.get('tenant')||ownTenant;
+ if(action==='pilot-ops'&&request.method==='GET'){const {s}=await iamLoad(db,tenant);return json(await b25View(s,iamMember(s,owner)))}
+ if(action==='pilot-ops'&&request.method==='POST'){await eKey(env);need(label(body.requestId)&&label(body.action)&&body.data&&typeof body.data==='object','Invalid pilot command');return json(await iamUpdate(db,tenant,owner,async(s,m)=>{await eStep(request,m);b25Scope(m);const q=b25State(s),key=m.id+':'+body.requestId,fingerprint=await digest(JSON.stringify([body.action,body.data]));if(q.requests[key]){need(q.requests[key].fingerprint===fingerprint,'Idempotency conflict',409);return {...q.requests[key].result,replay:true}}need(Object.keys(q.requests).length<300,'Pilot request limit',409);const p=await b25Command(s,m,body.action,body.data);await iamEvent(s,m,'pilot25.'+body.action,p.id,'Synthetic pilot '+p.status);const result={plan:b25Public(p,m),productionGate:'HOLD',ledgerEffects:0,externalCalls:0};q.requests[key]={fingerprint,result:JSON.parse(JSON.stringify(result))};return result}))}
+ if(action==='pilot-ops-lab'&&request.method==='POST'){need(email===configured&&tenant===ownTenant,'Owner-only disposable exercise',403);const {s}=await iamLoad(db,tenant);iamAdmin(iamMember(s,owner));need(body.scenario==='integrated','Unknown scenario',422);return json(await b25Lab())}
  if(action==='release-assurance'){const {s}=await iamLoad(db,tenant);iamAdmin(iamMember(s,owner));need(request.method==='GET','Read-only release evidence',405);return json({role:'Administrator',synthetic:true,productionGate:'HOLD',evidence:{"version":"B24.9","capturedAt":"2026-12-31T03:48:53.815Z","scope":"Isolated synthetic release evidence; no live telemetry","events":190,"receipts":380,"personaAttestations":7,"certifiedPackages":1,"decisionRecords":9,"relationalTables":41,"relationalRows":1735,"foreignKeys":70,"restoreMs":128,"invalidForeignKeyDenied":true,"custody":"Synthetic public-key wrapping rehearsal; external custody and durable offsite backup gated by owner","monitoring":"Daily read-only task enabled; first scheduled execution pending at capture","productionGate":"HOLD"},gate:{...b13Gate(s),auditVerified:await iamVerify(s)}})}
  if(action==='release-assurance-lab'&&request.method==='POST'){need(email===configured&&tenant===ownTenant,'Owner-only disposable exercise',403);const {s}=await iamLoad(db,ownTenant);iamAdmin(iamMember(s,owner));need(body.scenario==='seven-persona','Unknown scenario',422);const r=await b15Lab();need(r.status==='PASS'&&r.roles.length===7&&r.checks.every(x=>x.pass),'Synthetic acceptance incomplete',503);return json({status:'PASS',roles:r.roles,checks:r.checks,synthetic:true,productionGate:'HOLD',persistentEffects:0,realPayments:0,externalCalls:0,mode:'Disposable seven-persona domain acceptance; not independent identity or production certification'})}
  if(action==='continuity-control'){const {s}=await iamLoad(db,tenant);iamAdmin(iamMember(s,owner));need(request.method==='GET','Read-only continuity evidence',405);return json({role:'Administrator',synthetic:true,productionGate:'HOLD',evidence:{"version":"B24.8","capturedAt":"2026-12-31T03:42:35.235Z","scope":"Captured isolated synthetic fixture only; no live telemetry","events":190,"receipts":380,"observations":6,"breaches":2,"withinObjective":4,"verifiedRunbooks":2,"runbookActions":6,"openIncidents":0,"pendingTickets":0,"backupTables":37,"backupRows":1720,"logicalRecovery":"Verified per-table digests","readOnlyDailyCheck":"Created; first unattended run pending at capture","retryPolicy":"Disabled after rehearsal","productionGate":"HOLD"},gate:{...b13Gate(s),auditVerified:await iamVerify(s)}})}
@@ -590,6 +593,7 @@ async function b14Lab(role,flow){
 // B15: unified, role-scoped workspace. Existing module commands remain the
 // authority; the workspace adds only acknowledgments and governed handoff.
 const b15Modules=[
+ {id:'pilot-ops',title:'Pilot operating center',url:'/pilot-ops.html',description:'Persona-owned synthetic operating plan, readiness handoffs and human certification',roles:iamRoles},
  {id:'identity',title:'Identity & access',url:'/enterprise.html',description:'Independent membership and authenticator security',roles:iamRoles},
  {id:'food',title:'Food access & Foodify Card',url:'/operations.html',description:'FoodDrop, free FoodWin, FoodQuest, food-only redemption and human approvals',roles:iamRoles},
  {id:'agents',title:'Governed AI agents',url:'/agent-lab.html',description:'Advisory requests, human decisions and exception handling',roles:['AI operations','Administrator']},
@@ -1255,4 +1259,60 @@ async function twLab(scenario='compound'){
  else{await cmd(admin,'decide',{...d,decision:'endorse',reason:'Independent planning endorsement only'});result=r.status}}
  }
  return {scenario,result,record:r,auditVerified:await iamVerify(s),events:s.events,productionGate:'HOLD',ledgerEffects:0,externalCalls:0,modelTokens:0}
+}
+
+// B25: tenant-scoped synthetic pilot operating plan. No activation or operational side effects.
+const b25Tasks=[
+ {key:'institution',role:'Institution',title:'Program scope & continuity',depends:[],url:'/community.html',instruction:'Confirm voluntary participation, a food-access fallback and fictional service boundaries.'},
+ {key:'consumer',role:'Consumer',title:'Voluntary access journey',depends:[],url:'/operations.html',instruction:'Review free entry, food-only access and support in this fictional planning exercise. Never a condition for food access.'},
+ {key:'sponsor',role:'Sponsor',title:'Funding readiness',depends:['institution'],url:'/funding.html',instruction:'Review hypothetical sponsor allocation, safeguards and reserve; no real pledge.'},
+ {key:'company',role:'Food company',title:'Supply readiness',depends:['institution'],url:'/funding.html',instruction:'Review fictional supply capacity and continuity; no actual inventory commitment.'},
+ {key:'merchant',role:'Merchant',title:'Redemption readiness',depends:['company'],url:'/operations.html',instruction:'Review food-only redemption, fallback and duplicate prevention.'},
+ {key:'assurance',role:'AI operations',title:'Integrated evidence review',depends:['institution','consumer','sponsor','company','merchant'],url:'/orchestration.html',instruction:'Run disposable domain, orchestration, runtime and recovery checks; never autonomously certify.'},
+ {key:'review',role:'Administrator',title:'Human pilot decision',depends:['assurance'],url:'/release-assurance.html',instruction:'Certify this synthetic rehearsal or return it; production remains HOLD.'}
+];
+const b25State=s=>s.pilotOps??={plans:[],requests:{}};
+function b25Scope(m){need(m&&iamRoles.includes(m.role),'Active persona membership required',403)}
+function b25Ready(p,t){return t.depends.every(k=>p.tasks[k]?.status==='Attested')}
+function b25Public(p,m){const admin=m.role==='Administrator',ai=m.role==='AI operations';return {id:p.id,status:p.status,version:p.version,profile:p.profile,households:p.households,capacity:p.capacity,foodBudget:p.foodBudget,opsBudget:p.opsBudget,reserve:p.reserve,complete:Object.values(p.tasks).filter(t=>t.status==='Attested').length,tasks:b25Tasks.filter(t=>admin||t.role===m.role).map(t=>({...t,status:p.tasks[t.key]?.status||'Pending',ready:p.status==='Planning'&&b25Ready(p,t)||t.key==='review'&&p.status==='Awaiting human review',time:p.tasks[t.key]?.time||null})),evidence:admin||ai?p.evidence||null:undefined,decision:p.decision||null,productionGate:'HOLD'}}
+async function b25Exercise(){
+ const d=await b15Lab(),o=await osLab('FD-WF-002','happy'),r=await rtLab('failover'),svc=await b13Lab('Normal','recovered'),copy=await b16Recovery();
+ const checks=[{name:'Seven persona domain acceptance',pass:d.status==='PASS'&&d.roles.length===7&&d.checks.every(x=>x.pass)},{name:'Governed workflow completed',pass:o.run.status==='Completed'&&o.auditVerified&&o.ledgerEffects===0},{name:'Runtime failover and fencing',pass:r.event.status==='Completed'&&r.auditVerified&&r.ledgerEffects===0},{name:'Service recovery and audit',pass:svc.incident.status==='Closed'&&svc.auditVerified&&svc.ledgerEffects===0},{name:'Snapshot restoration and tamper rejection',pass:copy.passed&&copy.validRestore&&copy.tamperRejected},{name:'No external effects or production activation',pass:[o,r].every(x=>x.externalCalls===0&&x.productionGate==='HOLD')}];
+ const evidence={checks,domainChecks:d.checks.length,roles:d.roles,workflow:o.run.status,runtime:r.event.status,recovery:svc.incident.status,status:checks.every(x=>x.pass===true)?'PASS':'FAIL',synthetic:true,persistentEffects:0,productionGate:'HOLD'};
+ return {...evidence,digest:await digest(JSON.stringify(evidence))};
+}
+async function b25Command(s,m,a,d){
+ b25Scope(m);const q=b25State(s);
+ if(a==='create'){
+  need(m.role==='AI operations','Only AI operations may propose a plan',403);need(q.plans.length<20,'Plan limit reached',409);
+  const model=b16Model(d.profile,d.households);need(model.feasible,'Hypothetical food or operations budget is insufficient; revise the scenario',422);
+  const p={id:id(),version:1,status:'Planning',profile:model.profile,households:model.households,capacity:model.capacity,foodBudget:model.foodBudget,opsBudget:model.opsBudget,reserve:model.reserve,proposer:m.id,tasks:{},created:now()};q.plans.push(p);return p;
+ }
+ const p=q.plans.find(x=>x.id===d.planId);need(p,'Plan not found',404);
+ const t=b25Tasks.find(x=>x.role===m.role);need(t,'Role unavailable',403);
+ need(['attest','assure','review'].includes(a),'Unknown pilot command',422);
+ need(a==='attest'&&!['assurance','review'].includes(t.key)||a==='assure'&&t.key==='assurance'||a==='review'&&t.key==='review','Persona command denied',403);
+ need(Number.isInteger(d.version)&&d.version===p.version,'Stale plan version; reload',409);
+ need(!p.tasks[t.key],'Task already complete',409);
+ need(b25Ready(p,t),'Prerequisite handoff incomplete',409);
+ if(a==='review'){
+  need(p.status==='Awaiting human review'&&m.id!==p.proposer,'Independent human review required',403);
+  need(['certify_synthetic','return'].includes(d.decision),'Only synthetic certification or return allowed',422);
+  need(p.evidence?.status==='PASS','Assurance evidence unavailable',409);
+  p.status=d.decision==='certify_synthetic'?'Synthetic certified':'Returned';p.decision=d.decision;p.reviewer=m.id;
+ }else{
+  need(p.status==='Planning','Plan not open',409);
+  if(a==='attest')need(d.confirm===true,'Explicit voluntary synthetic attestation required',422);
+  else{p.evidence=await b25Exercise();need(p.evidence.status==='PASS','Integrated evidence failed',503);p.status='Awaiting human review'}
+ }
+ p.tasks[t.key]={status:'Attested',by:m.id,time:now()};p.version++;return p;
+}
+async function b25View(s,m){b25Scope(m);return {role:m.role,plans:b25State(s).plans.map(p=>b25Public(p,m)),task:b25Tasks.find(t=>t.role===m.role),gate:m.role==='Administrator'?{...b13Gate(s),auditVerified:await iamVerify(s)}:{productionGate:'HOLD'},synthetic:true,productionGate:'HOLD'}}
+async function b25Lab(){
+ const people=iamRoles.map((role,i)=>({id:'fixture-b25-'+i,role,status:'Active'})),s={members:people,events:[]},who=role=>people.find(x=>x.role===role),ai=who('AI operations'),admin=who('Administrator'),trace=[];
+ const cmd=async(m,a,d)=>{let p=await b25Command(s,m,a,d);await iamEvent(s,m,'pilot25.'+a,p.id,'Synthetic pilot '+p.status);trace.push({role:m.role,action:a,status:p.status,version:p.version});return p};
+ const p=await cmd(ai,'create',{profile:'Expected',households:100});
+ for(const t of b25Tasks.filter(t=>!['assurance','review'].includes(t.key)))await cmd(who(t.role),'attest',{planId:p.id,version:p.version,confirm:true});
+ await cmd(ai,'assure',{planId:p.id,version:p.version});await cmd(admin,'review',{planId:p.id,version:p.version,decision:'certify_synthetic'});
+ const auditVerified=await iamVerify(s);return {status:p.status==='Synthetic certified'&&auditVerified?'PASS':'FAIL',roles:iamRoles,trace,evidence:p.evidence,auditVerified,synthetic:true,persistentEffects:0,realPayments:0,productionGate:'HOLD',mode:'Disposable fictional handoffs using the same pilot commands; no independent hosted identity certification'};
 }
