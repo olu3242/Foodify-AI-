@@ -1,3 +1,12 @@
+// Enhance navigation without hiding links when JavaScript is unavailable.
+(()=>{const toggle=document.querySelector('.nav-toggle'),nav=document.querySelector('#main-nav');if(!toggle||!nav)return;
+document.documentElement.classList.add('nav-enhanced');
+function setOpen(open,restore=false){nav.classList.toggle('is-open',open);toggle.setAttribute('aria-expanded',String(open));if(restore)toggle.focus()}
+toggle.addEventListener('click',()=>setOpen(toggle.getAttribute('aria-expanded')!=='true'));
+nav.addEventListener('click',e=>{if(e.target.closest('a'))setOpen(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true')setOpen(false,true)});
+window.matchMedia('(max-width:1050px)').addEventListener('change',()=>setOpen(false));
+})();
 (()=>{
 const section=document.querySelector('.hero-carousel'),slides=[...section.querySelectorAll('[data-slide]')],dots=[...section.querySelectorAll('[data-dot]')],play=section.querySelector('#play'),status=section.querySelector('#slide-status'),reduced=window.matchMedia('(prefers-reduced-motion: reduce)');let index=0,timer=null,playing=false;
 function show(i){index=(i+slides.length)%slides.length;slides.forEach((x,j)=>{x.hidden=j!==index;x.classList.toggle('active',j===index)});dots.forEach((d,j)=>{d.classList.toggle('active',j===index);d.setAttribute('aria-pressed',String(j===index))});status.textContent='Story '+(index+1)+' of '+slides.length}

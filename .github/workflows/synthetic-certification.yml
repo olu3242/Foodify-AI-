@@ -23,4 +23,5 @@ jobs:
       - run: node tests/human-workflow.cjs
       - run: node tests/iam-ui-recovery.cjs
       - run: node scripts/build-portable.mjs
+      - run: node tests/navigation-e2e.mjs --static-only
       - run: node --check vercel-preview/twin.js && node --check vercel-preview/portability.js
