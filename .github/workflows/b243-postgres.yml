@@ -1,4 +1,4 @@
-name: B24.3–B24.8 disposable PostgreSQL certification
+name: B24.3–B24.9 disposable PostgreSQL certification
 on:
   pull_request:
   push:
@@ -110,3 +110,18 @@ jobs:
         run: bash tests/b248-postgres.sh
       - name: Verify encrypted logical backup format and retention
         run: node tests/b248-logical-backup.mjs
+      - name: Certify release evidence and seven persona acceptance
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b249-postgres.sh
+      - name: Certify public-key wrapped encrypted relational dump and separate restoration
+        env:
+          PGUSER: postgres
+          PGPASSWORD: ci-disposable-postgres-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/b249-relational-dump.sh
