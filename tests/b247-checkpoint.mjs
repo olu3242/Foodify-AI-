@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import {randomBytes} from 'node:crypto';import {createCheckpoint,inspectCheckpoint,restoreCheckpoint} from '../portability/b24.7/checkpoint.mjs';
+const snap=process.argv[2]?JSON.parse(process.argv[2]):{events:189,receipts:378,productionGate:'HOLD'},key=randomBytes(32),now=1_800_000_000_000;
+const archive=createCheckpoint(snap,key,{now,retentionDays:7});
+assert.deepEqual(restoreCheckpoint(archive,key,{now:now+100}),snap);
+assert.equal(inspectCheckpoint(archive,key,{now:now+7*86_400_000}).status,'expired_review_required');
+assert.throws(()=>restoreCheckpoint(archive,key,{now:now+7*86_400_000}));
+assert.throws(()=>restoreCheckpoint(archive,randomBytes(32),{now}));
+assert.throws(()=>restoreCheckpoint({...archive,tag:'0'.repeat(32)},key,{now}));
+assert.throws(()=>createCheckpoint({...snap,productionGate:'GO'},key,{now}));
+assert.throws(()=>createCheckpoint(snap,key,{now,retentionDays:31}));
+key.fill(0);console.log('PASS: encrypted aggregate checkpoint restore, retention boundary, wrong-key/tamper denial, HOLD and bounded retention; ephemeral key rehearsal.');
