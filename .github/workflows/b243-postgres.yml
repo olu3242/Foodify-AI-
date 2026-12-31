@@ -1,0 +1,64 @@
+name: B24.3 disposable PostgreSQL certification
+on:
+  pull_request:
+  push:
+    branches: [main, 'sandbox/**']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-disposable-postgres-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+    steps:
+      - name: Select repository object format
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          case "${#EXPECTED_SHA}" in
+            64) echo "GIT_DEFAULT_HASH=sha256" >> "$GITHUB_ENV" ;;
+            40) echo "GIT_DEFAULT_HASH=sha1" >> "$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+      - name: Verify reviewed revision
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Create isolated local CI database
+        env:
+          PGUSER: postgres
+          PGPASSWORD: ci-disposable-postgres-only
+          PGDATABASE: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE foodify_migrator LOGIN CREATEROLE PASSWORD 'ci-disposable-migrator-only'"
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE foodify_runtime NOLOGIN"
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE foodify_connectivity_probe NOLOGIN"
+          psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE foodify_synthetic OWNER foodify_migrator"
+      - name: Run branch-only schema and concurrency tests
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b243-postgres.sh
