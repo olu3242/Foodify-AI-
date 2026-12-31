@@ -1,0 +1,21 @@
+# B24.5 — enterprise event bus, distributed runtime and observability
+
+**Synthetic-only branch. B08.1 HOLD.** Existing Foodify identity host, workspace, D1 and Vercel read-only Neon connectivity remain unchanged.
+
+## Architecture
+- A transactional trigger on B24.4's applied inbox emits metadata-only bus records. Backfill is locked and atomic; no recipient information, credentials or legacy identity data. All events are delivered to separate operations and assurance subscriptions, ordered by tenant sequence within each partition.
+- Five scoped NOLOGIN worker principals represent two redundant operations workers for tenant A, one assurance worker for tenant A and one worker per subscription for tenant B. Claims lock **one** partition; bounded batch 1–32 and lease 2–120 s. UUID lease ownership and batch digest fence stale or cross-tenant work. Idempotent acknowledgement writes receipts and advances the cursor atomically. Three consecutive failures quarantine rather than skip records.
+- AI/institution proposes configuration with expected version; independent admin approves/denies. Admin alone may pause (revokes an active lease) and resume under a recorded review reason. Controls and configuration history persist. The adapter receives only an already role-bound client, refuses mode/gate/role/tenant mismatch, uses parameterized calls, and is not deployed. No agent may invoke business commands or publish external messages.
+- Read-only admin metrics are scoped to the actor's tenant: backlog, cursor, lease state, failures, configuration version and heartbeat freshness. Heartbeats are recorded on claim/ACK/fail; inactivity is a signal, not an external uptime monitor. No administrator gets worker privileges.
+- The bus contains only internal publication and receipt state. It is a PostgreSQL-backed fanout model, not a deployed multi-node external message broker. Exactly-once applies to internal database effects only.
+
+## Certification and runbook
+1. Verify B24.4 parent reconciles, is synthetic, and is not default. Create a dedicated child; never modify parent/default or change Vercel secrets. Apply 001 atomically via direct SQL.
+2. Run 002 after the 27-event B24.4 fixture. Check configuration approval, 2-second lease expiry and takeover, wrong hash denial, partition-specific containment, three failed attempts and human recovery.
+3. Race two independent operations workers; only one claims the same batch. Meanwhile an assurance worker claims another partition. Reject cross-tenant ACK; administrator pauses operations and fences winning lease; assurance ACK succeeds; human resumes.
+4. Generate 64 fictional applications (32 per tenant) using 003. Drain B24.4 first to publish all applied source events, then drain the four subscriber partitions via 006. Expected: 91 events, 182 receipts, 0 outstanding leases, 7 control records, 2 approved configurations. Reconcile with 004 and B24.3/4 integrity queries. Keep original balance 1,000 synthetic cents. CI runs against an isolated disposable loopback PostgreSQL 17 instance, without cloud secrets.
+5. Capture 005 canonical seven-table manifest and WAL LSN. Commit only a later synthetic heartbeat, then create a new historical branch at the prior LSN. Compare manifest to checkpoint and to changed source. Never reset or delete existing branches. This is same-region point-in-time cloning, not independent offsite encrypted backup.
+6. Report bounded workload counts and batch latency distributions separately from end-to-end connector wall time. Small dataset and batched transactions do not benchmark production throughput or guarantee SLA. The CI fixture time bound is 120 seconds for its local workload.
+
+## Remaining release prerequisites
+Independent worker credentials and real user MFA/device RBAC remain gated. No external broker, notification delivery, real prize selection, payment processing, live integration, production release or scheduled worker has been activated. Cross-region failover, independent encrypted backup custody and restore, sustained high-volume load, tenant-specific rate limits, alerting integrations and operational UI still require separate approval and certification. Human approval and food-access/free-entry policy remain mandatory.

@@ -1,4 +1,4 @@
-name: B24.3 and B24.4 disposable PostgreSQL certification
+name: B24.3–B24.5 disposable PostgreSQL certification
 on:
   pull_request:
   push:
@@ -74,3 +74,12 @@ jobs:
           node-version: '24'
       - name: Certify guarded worker adapter
         run: node tests/b244-adapter.mjs
+      - name: Certify partitioned event bus and bounded workload
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b245-postgres.sh
+      - name: Certify partition-bound runtime adapter
+        run: node tests/b245-adapter.mjs
