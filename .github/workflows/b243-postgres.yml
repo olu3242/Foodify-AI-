@@ -1,4 +1,4 @@
-name: B24.3–B24.7 disposable PostgreSQL certification
+name: B24.3–B24.8 disposable PostgreSQL certification
 on:
   pull_request:
   push:
@@ -101,3 +101,12 @@ jobs:
         run: bash tests/b247-postgres.sh
       - name: Certify encrypted checkpoint retention and restoration
         run: node tests/b247-checkpoint.mjs
+      - name: Certify service continuity, runbooks and logical recovery
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b248-postgres.sh
+      - name: Verify encrypted logical backup format and retention
+        run: node tests/b248-logical-backup.mjs

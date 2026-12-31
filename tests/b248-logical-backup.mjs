@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import {randomBytes} from 'node:crypto';import {readFileSync,writeFileSync} from 'node:fs';import {archiveLogical,restoreLogical,inspectCheckpoint} from '../portability/b24.8/logical-backup.mjs';
+const bundle=process.argv[2]?JSON.parse(readFileSync(process.argv[2],'utf8')):{productionGate:'HOLD',tables:Array.from({length:37},(_,i)=>({table_name:'fd243.table_'+String.fromCharCode(97+Math.floor(i/26))+String.fromCharCode(97+i%26),row_count:'1',table_digest:'a'.repeat(64),payload:[{fixture:i}]}))};
+const key=randomBytes(32),now=Date.now(),archive=archiveLogical(bundle,key,{now,retentionDays:7}),restored=restoreLogical(archive,key,{now});
+assert.deepEqual(restored,bundle);
+assert.throws(()=>restoreLogical(archive,randomBytes(32),{now}));
+const tamper=Buffer.from(archive.ciphertext,'base64');tamper[0]^=1;assert.throws(()=>restoreLogical({...archive,ciphertext:tamper.toString('base64')},key,{now}));
+assert.equal(inspectCheckpoint(archive,key,{now:now+7*86400000}).status,'expired_review_required');
+assert.throws(()=>restoreLogical(archive,key,{now:now+7*86400000}));
+assert.throws(()=>archiveLogical({...bundle,productionGate:'GO'},key,{now}));
+if(process.argv[3])writeFileSync(process.argv[3],JSON.stringify(restored),{mode:0o600,flag:'wx'});
+key.fill(0);console.log(JSON.stringify({tables:restored.tables.length,rows:restored.tables.reduce((s,t)=>s+t.payload.length,0),encryptedBytes:Buffer.byteLength(JSON.stringify(archive)),restored:true,wrongKeyDenied:true,tamperDenied:true,retentionEnforced:true,productionGate:'HOLD',keyCustody:'ephemeral rehearsal'}));
