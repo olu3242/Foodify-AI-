@@ -1,0 +1,9 @@
+import {readFileSync,writeFileSync,mkdirSync,rmSync,cpSync,readdirSync} from 'node:fs';import {join} from 'node:path';
+const root='web', assets={};function collect(dir,prefix=''){for(const x of readdirSync(dir,{withFileTypes:true})){const p=join(dir,x.name),k=prefix+'/'+x.name;if(x.isDirectory())collect(p,k);else assets[k]=readFileSync(p).toString('base64')}}collect(root);
+const twinModel=readFileSync('web/twin-model.js','utf8').replace(/^export /gm,'');
+const code=twinModel+'\n'+readFileSync('worker/backend.mjs','utf8').replace(/^import .*twin-model\.js';\n/,'')+'\nconst ASSETS='+JSON.stringify(assets)+';\n'+`
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+export default {async fetch(request,env){let path=new URL(request.url).pathname;if(path.startsWith('/api/'))return api(request,env);if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});if(path==='/')path='/workspace.html';if(path==='/prototype'||path==='/prototype/')path='/index.html';let raw=ASSETS[path];if(!raw)return new Response('Not found',{status:404});let bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));let ext=path.slice(path.lastIndexOf('.'));return new Response(request.method==='HEAD'?null:bytes,{headers:{'Content-Type':types[ext]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}})}};
+`;
+rmSync('dist',{recursive:true,force:true});mkdirSync('dist/server',{recursive:true});mkdirSync('dist/.openai',{recursive:true});writeFileSync('dist/server/index.js',code);cpSync('.openai/hosting.json','dist/.openai/hosting.json');cpSync('drizzle','dist/drizzle',{recursive:true});
+console.log('Worker bytes:',Buffer.byteLength(code));
