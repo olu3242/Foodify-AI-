@@ -1,0 +1,8 @@
+{
+  "version": "B24.2",
+  "mode": "protected-connectivity-probe",
+  "operationalApi": false,
+  "tenantDatabase": false,
+  "productionGate": "HOLD",
+  "liveEvidence": "/api/connectivity"
+}

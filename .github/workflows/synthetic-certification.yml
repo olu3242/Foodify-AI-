@@ -13,6 +13,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+      - name: Verify the checked-out revision
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -24,4 +30,8 @@ jobs:
       - run: node tests/iam-ui-recovery.cjs
       - run: node scripts/build-portable.mjs
       - run: node tests/navigation-e2e.mjs --static-only
+      - run: node scripts/build-runtime.mjs
+      - run: node tests/connectivity-e2e.mjs
+      - run: npm ci --prefix vercel-runtime --ignore-scripts --no-audit --no-fund
+      - run: node --check vercel-runtime/api/connectivity.mjs
       - run: node --check vercel-preview/twin.js && node --check vercel-preview/portability.js

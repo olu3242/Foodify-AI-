@@ -1,0 +1,1 @@
+{"name":"foodify-synthetic-runtime","version":"24.2.0","private":true,"type":"module","engines":{"node":"24.x"},"dependencies":{"@neondatabase/serverless":"1.2.2"}}
