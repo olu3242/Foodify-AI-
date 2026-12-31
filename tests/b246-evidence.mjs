@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {sealEvidence,openEvidence} from '../portability/b24.6/evidence-envelope.mjs';
+const snapshot=process.argv[2]?JSON.parse(process.argv[2]):{events:187,receipts:374,productionGate:'HOLD'};
+const key=randomBytes(32),sealed=sealEvidence(snapshot,key);
+assert.deepEqual(openEvidence(sealed,key),snapshot);
+assert.throws(()=>openEvidence(sealed,randomBytes(32)));
+const corrupt=Buffer.from(sealed.ciphertext,'base64');corrupt[0]^=1;
+assert.throws(()=>openEvidence({...sealed,ciphertext:corrupt.toString('base64')},key));
+assert.throws(()=>openEvidence({...sealed,digest:'0'.repeat(64)},key));
+key.fill(0);console.log('PASS: encrypted aggregate evidence round trip, wrong key, ciphertext and digest tamper rejection; ephemeral rehearsal only.');

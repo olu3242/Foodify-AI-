@@ -1,4 +1,4 @@
-name: B24.3–B24.5 disposable PostgreSQL certification
+name: B24.3–B24.6 disposable PostgreSQL certification
 on:
   pull_request:
   push:
@@ -83,3 +83,12 @@ jobs:
         run: bash tests/b245-postgres.sh
       - name: Certify partition-bound runtime adapter
         run: node tests/b245-adapter.mjs
+      - name: Certify observability incident workflow and readiness
+        env:
+          PGUSER: foodify_migrator
+          PGPASSWORD: ci-disposable-migrator-only
+          PGDATABASE: foodify_synthetic
+          FOODIFY_DISPOSABLE_POSTGRES: 'yes'
+        run: bash tests/b246-postgres.sh
+      - name: Verify encrypted evidence envelope
+        run: node tests/b246-evidence.mjs
