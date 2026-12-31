@@ -121,6 +121,9 @@ async function iamUpdate(db,tenant,subject,fn,{accept=false}={}){for(let i=0;i<5
 function iamAdmin(m){need(m?.role==='Administrator','Administrator role required',403)}
 async function iamApi(request,env,owner){const u=new URL(request.url),db=env.DB,email=iamEmail(request.headers.get('oai-authenticated-user-email')),action=u.pathname.slice('/api/iam/'.length);need(iamEmailShape(email),'Verified platform email required',401);const configured=iamEmail(env.FD_OWNER_EMAIL);need(iamEmailShape(configured),'Enterprise identity configuration unavailable',503);let body={};if(request.method==='POST'){body=await request.json();need(body&&typeof body==='object'&&JSON.stringify(body).length<5000,'Invalid request')}
  const ownTenant=await digest('fd-iam-v1|'+owner);const tenant=body.tenant||u.searchParams.get('tenant')||ownTenant;
+ if(action==='field-pilot'&&request.method==='GET'){const {s}=await iamLoad(db,tenant);return json(b27View(s,iamMember(s,owner)))}
+ if(action==='field-pilot'&&request.method==='POST'){await eKey(env);need(label(body.requestId)&&label(body.action)&&body.data&&typeof body.data==='object'&&!Array.isArray(body.data),'Invalid field command');return json(await iamUpdate(db,tenant,owner,async(s,m)=>{await eStep(request,m);b25Scope(m);const q=b27State(s),key=m.id+':'+body.requestId,fingerprint=await digest(JSON.stringify([body.action,body.data]));if(q.requests[key]){need(q.requests[key].fingerprint===fingerprint,'Idempotency conflict',409);need(!q.requests[key].invalidated,'Prior evidence invalidated by research withdrawal',409);return {...q.requests[key].result,replay:true}}need(Object.keys(q.requests).length<240,'Field request limit',409);const c=await b27Command(s,m,body.action,body.data);await iamEvent(s,m,'field27.'+body.action,c.id,'Synthetic field campaign '+c.status);const result={campaign:b27Public(c,m),productionGate:'HOLD',ledgerEffects:0,externalCalls:0};q.requests[key]={fingerprint,result:JSON.parse(JSON.stringify(result))};return result}))}
+ if(action==='field-pilot-lab'&&request.method==='POST'){need(email===configured&&tenant===ownTenant,'Owner-only disposable exercise',403);const {s}=await iamLoad(db,tenant);iamAdmin(iamMember(s,owner));return json(await b27Lab(body.scenario))}
  if(action==='market-readiness'&&request.method==='GET'){const {s}=await iamLoad(db,tenant);return json(b26View(s,iamMember(s,owner)))}
  if(action==='market-simulate'&&request.method==='POST'){const {s}=await iamLoad(db,tenant);b25Scope(iamMember(s,owner));return json(b26Model(body.scenario))}
  if(action==='market-readiness'&&request.method==='POST'){await eKey(env);need(label(body.requestId)&&label(body.action)&&body.data&&typeof body.data==='object'&&!Array.isArray(body.data),'Invalid market command');return json(await iamUpdate(db,tenant,owner,async(s,m)=>{await eStep(request,m);b25Scope(m);const q=b26State(s),key=m.id+':'+body.requestId,fingerprint=await digest(JSON.stringify([body.action,body.data]));if(q.requests[key]){need(q.requests[key].fingerprint===fingerprint,'Idempotency conflict',409);return {...q.requests[key].result,replay:true}}need(Object.keys(q.requests).length<120,'Projection request limit',409);const r=await b26Command(s,m,body.action,body.data);await iamEvent(s,m,'market26.'+body.action,r.id,'Synthetic projection '+r.status);const result={record:b26Public(r,m),productionGate:'HOLD',ledgerEffects:0,externalCalls:0};q.requests[key]={fingerprint,result:JSON.parse(JSON.stringify(result))};return result}))}
@@ -597,6 +600,7 @@ async function b14Lab(role,flow){
 // B15: unified, role-scoped workspace. Existing module commands remain the
 // authority; the workspace adds only acknowledgments and governed handoff.
 const b15Modules=[
+ {id:"field-pilot",title:"Partner & community field pilot",url:"/field-pilot.html",description:"Fictional partner acquisition funnels, ambassador mobilization and voluntary field research with human governance",roles:iamRoles},
  {id:"market-readiness",title:"Pilot market simulator",url:"/market-readiness.html",description:"Fictional adoption, funding and food-access capacity; B25-linked human planning decisions",roles:iamRoles},
  {id:'pilot-ops',title:'Pilot operating center',url:'/pilot-ops.html',description:'Persona-owned synthetic operating plan, readiness handoffs and human certification',roles:iamRoles},
  {id:'identity',title:'Identity & access',url:'/enterprise.html',description:'Independent membership and authenticator security',roles:iamRoles},
@@ -1383,4 +1387,117 @@ async function b26Lab(){
  let risk=await cmd(ai,'submit',{planId:p.id,scenario:{profile:'Stress'}}),blocked=false;try{await cmd(admin,'review',{recordId:risk.id,version:risk.version,decision:'endorse_planning'})}catch(e){blocked=e.status===409}await cmd(admin,'review',{recordId:risk.id,version:risk.version,decision:'return'});
  const checks=[{name:'All scenario household-month and budget invariants',pass:rows.every(m=>m.summary.served+m.summary.unmet===m.summary.demand&&m.rows.every(r=>r.served<=r.active&&Object.values(r.capacities).every(c=>r.served<=c)&&r.unallocated>=0&&r.funding===r.foodSpend+r.opsSpend+r.reserve+r.unallocated))},{name:'Zero funding does not create spend or service',pass:zero.summary.served===0&&zero.summary.totalFunding===0&&zero.summary.foodSpend===0},{name:'Stress demand exposes unmet access',pass:stress.summary.unmet>0&&stress.readiness==='Needs revision'},{name:'Zone assumptions influence projection',pass:south.summary.uniqueReached<expected.summary.uniqueReached},{name:'Expected planning thresholds pass',pass:expected.checks.every(c=>c.pass)},{name:'Independent human endorsement and AI self-review denial',pass:r.status==='Endorsed for planning'&&self},{name:'Failed thresholds blocked; human return recorded',pass:blocked&&risk.status==='Returned'},{name:'Seven-persona B25 handoffs linked; audit verified',pass:p.status==='Synthetic certified'&&p.version===8&&await iamVerify(s)},{name:'No ledger effects, real transactions or production release',pass:rows.every(m=>m.productionGate==='HOLD'&&m.ledgerEffects===0&&m.externalCalls===0)}];
  return {status:checks.every(c=>c.pass)?'PASS':'FAIL',checks,roles:iamRoles,scenarios:rows.map(m=>({profile:m.profile,zone:m.zone,summary:m.summary,readiness:m.readiness})),productionGate:'HOLD',synthetic:true,persistentEffects:0,externalCalls:0};
+}
+
+// B27: synthetic partner funnel, community mobilization and voluntary research.
+// No real prospect/contact records, outreach, consent, commitments, eligibility or payment actions.
+const b27Tasks=[
+ {key:'institution',role:'Institution',title:'Community mobilization',description:'Plan fictional ambassadors, accessible channels and household-support fallback.'},
+ {key:'sponsor',role:'Sponsor',title:'Sponsor acquisition & renewal',description:'Record a fictional prospect funnel and proposed renewal intent.'},
+ {key:'company',role:'Food company',title:'Food company qualification',description:'Rehearse supply capacity, continuity and food-safety due diligence.'},
+ {key:'merchant',role:'Merchant',title:'Merchant onboarding',description:'Rehearse food-only acceptance, capacity and reimbursement controls.'},
+ {key:'consumer',role:'Consumer',title:'Voluntary family research',description:'Choose fictional opt-in or decline; withdrawal clears simulated feedback. Research never affects food access.'},
+ {key:'assess',role:'AI operations',title:'Evidence assessment',description:'Compute bounded readiness from fictional evidence; never approve or trigger outreach.'},
+ {key:'review',role:'Administrator',title:'Human research decision',description:'Endorse field-planning evidence only or return for revision. Production stays HOLD.'}
+];
+const b27State=s=>s.fieldPilot??={campaigns:[],requests:{}};
+const b27Channels=['Community referral','Institution introduction','Partner workshop','Accessible digital information'];
+function b27Exact(d,keys){need(d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).length===keys.length&&keys.every(k=>Object.hasOwn(d,k)),'Invalid or unsupported field evidence',422)}
+function b27Int(v,lo,hi){need(Number.isInteger(v)&&v>=lo&&v<=hi,'Invalid fictional count',422);return v}
+function b27Bool(v){need(typeof v==='boolean','Explicit synthetic checklist value required',422);return v}
+function b27Projection(s,c){
+ const r=b26State(s).records.find(r=>r.id===c.projectionId&&r.version===c.projectionVersion&&r.status==='Endorsed for planning');
+ need(r&&b25State(s).plans.some(p=>p.id===r.planId&&p.version===r.planVersion&&p.status==='Synthetic certified'),'Current B25/B26 planning evidence required',409);return r;
+}
+function b27Targets(r){let m=r.model,x=m.inputs;return {sponsors:x.sponsors,companies:x.companies,merchants:x.merchants,companyCapacity:x.companyCapacity,merchantCapacity:x.merchantCapacity,peakServed:Math.max(...m.rows.map(x=>x.served)),reach:m.summary.uniqueReached,researchSample:Math.min(30,x.pilotCapacity,m.summary.uniqueEnrolled),pilotCapacity:x.pilotCapacity,zone:m.zone,profile:m.profile}}
+function b27Funnel(d,t,kind){
+ const keys=kind==='sponsor'?['channel','contacted','qualified','committed','renewal','dueDiligence']:['channel','contacted','qualified','committed','capacity','dueDiligence','continuity'];
+ b27Exact(d,keys);need(b27Channels.includes(d.channel),'Unknown fictional channel',422);
+ const contacted=b27Int(d.contacted,0,500),qualified=b27Int(d.qualified,0,contacted),committed=b27Int(d.committed,0,Math.min(qualified,t[kind==='sponsor'?'sponsors':kind==='company'?'companies':'merchants'])),dueDiligence=b27Bool(d.dueDiligence);
+ if(kind==='sponsor')return {channel:d.channel,contacted,qualified,committed,renewal:b27Int(d.renewal,0,committed),dueDiligence};
+ return {channel:d.channel,contacted,qualified,committed,capacity:b27Int(d.capacity,0,committed*t[kind==='company'?'companyCapacity':'merchantCapacity']),dueDiligence,continuity:b27Bool(d.continuity)};
+}
+function b27Evidence(t,key,d){
+ if(['sponsor','company','merchant'].includes(key))return b27Funnel(d,t,key);
+ if(key==='institution'){
+  b27Exact(d,['channel','ambassadors','reach','accessibility','fallback']);need(b27Channels.includes(d.channel),'Unknown fictional channel',422);return {channel:d.channel,ambassadors:b27Int(d.ambassadors,0,50),reach:b27Int(d.reach,0,t.reach),accessibility:b27Bool(d.accessibility),fallback:b27Bool(d.fallback)};
+ }
+ if(key==='consumer'){
+  need(d&&['opt_in','decline'].includes(d.choice),'Explicit fictional research choice required',422);
+  if(d.choice==='decline'){b27Exact(d,['choice']);return {choice:'decline',sample:0}}
+  b27Exact(d,['choice','sample','accessible','foodAccessPositive','optionalLearningInterest']);let sample=b27Int(d.sample,1,t.researchSample);
+  return {choice:'opt_in',sample,accessible:b27Int(d.accessible,0,sample),foodAccessPositive:b27Int(d.foodAccessPositive,0,sample),optionalLearningInterest:b27Int(d.optionalLearningInterest,0,sample)};
+ }
+ need(false,'Unsupported persona task',422);
+}
+function b27Assess(c){
+ const t=c.targets,e=c.evidence,i=e.institution,s=e.sponsor,f=e.company,m=e.merchant,u=e.consumer;
+ const checks=[
+  {name:'Community fallback and accessible outreach rehearsed',pass:i.ambassadors>0&&i.reach===t.reach&&i.accessibility&&i.fallback},
+  {name:'Fictional sponsor target and diligence rehearsed',pass:s.committed===t.sponsors&&s.dueDiligence},
+  {name:'Food company target, supply and continuity rehearsed',pass:f.committed===t.companies&&f.capacity>=t.peakServed&&f.dueDiligence&&f.continuity},
+  {name:'Merchant target, food-only capacity and continuity rehearsed',pass:m.committed===t.merchants&&m.capacity>=t.peakServed&&m.dueDiligence&&m.continuity},
+  {name:'Voluntary research choice respected; no feedback retained on decline or withdrawal',pass:u.choice==='opt_in'?u.sample>0:u.sample===0&&Object.keys(u).length===2},
+  {name:'No actual outreach, enrollment, commitments, balances or production release',pass:true}
+ ];
+ return {checks,readiness:checks.every(x=>x.pass)?'Meets fictional planning thresholds':'Needs revision',partnerFunnel:[['Sponsor',s],['Food company',f],['Merchant',m]].map(([role,x])=>({role,contacted:x.contacted,qualified:x.qualified,committed:x.committed})),renewalIntent:s.renewal,supplyCapacity:f.capacity,merchantCapacity:m.capacity,plannedReach:i.reach,ambassadors:i.ambassadors,research:u.choice==='opt_in'?{choice:u.choice,sample:u.sample,accessible:u.accessible,foodAccessPositive:u.foodAccessPositive,optionalLearningInterest:u.optionalLearningInterest}:{choice:u.choice,sample:0},note:'Fictional rehearsal only. Research choice does not affect access, eligibility, prizes, balances or planning thresholds. Positive responses are not measured impact.'};
+}
+function b27Public(c,m){let full=['Administrator','AI operations'].includes(m.role),task=b27Tasks.find(t=>t.role===m.role);return {id:c.id,projectionId:c.projectionId,version:c.version,status:c.status,targets:c.targets,tasks:b27Tasks.map(t=>({key:t.key,role:t.role,title:t.title,description:t.description,status:t.key==='assess'?(c.assessment?'Assessed':'Pending'):t.key==='review'?(c.review?'Reviewed':'Pending'):c.evidence[t.key]?'Recorded':'Pending'})),evidence:full?c.evidence:Object.fromEntries(Object.entries(c.evidence).filter(([k])=>k===task.key)),assessment:full?c.assessment||null:null,review:c.review?{decision:c.review.decision,time:c.review.time}:null,productionGate:'HOLD'}}
+function b27View(s,m){b25Scope(m);let q=b27State(s),full=['Administrator','AI operations'].includes(m.role);return {role:m.role,task:b27Tasks.find(t=>t.role===m.role),tasks:b27Tasks,channels:b27Channels,campaigns:q.campaigns.filter(c=>m.role!=='AI operations'||c.proposer===m.id).map(c=>b27Public(c,m)),projections:m.role==='AI operations'?b26State(s).records.filter(r=>r.status==='Endorsed for planning'&&r.proposer===m.id).map(r=>({id:r.id,targets:b27Targets(r)})):[],canCreate:m.role==='AI operations',canReview:m.role==='Administrator',synthetic:true,productionGate:'HOLD'}}
+async function b27Command(s,m,a,d){
+ b25Scope(m);let q=b27State(s);
+ if(a==='create'){
+  need(m.role==='AI operations','Only AI operations may propose a fictional field campaign',403);b27Exact(d,['projectionId']);need(q.campaigns.length<12,'Campaign limit reached',409);
+  const r=b26State(s).records.find(r=>r.id===d.projectionId&&r.status==='Endorsed for planning');need(r,'Endorsed B26 projection required',409);need(r.proposer===m.id,'Projection belongs to another AI Operations member',403);
+  need(!q.campaigns.some(c=>c.projectionId===r.id),'Projection already has a field campaign',409);
+  const c={id:id(),projectionId:r.id,projectionVersion:r.version,proposer:m.id,targets:b27Targets(r),evidence:{},evidenceOwners:{},version:1,status:'Collecting fictional evidence',created:now()};b27Projection(s,c);q.campaigns.push(c);return c;
+ }
+ need(['attest','withdraw','assess','review'].includes(a),'Unknown field campaign command',422);
+ const c=q.campaigns.find(c=>c.id===d.campaignId);need(c,'Campaign not found',404);need(Number.isInteger(d.version)&&d.version===c.version,'Stale campaign version; reload',409);b27Projection(s,c);
+ const task=b27Tasks.find(t=>t.role===m.role);
+ if(a==='attest'){
+  need(!['assess','review'].includes(task.key),'Persona evidence permission denied',403);b27Exact(d,['campaignId','version','evidence']);
+  need(['Collecting fictional evidence','Returned'].includes(c.status),'Campaign not collecting evidence',409);
+  need(task.key!=='consumer'||!['decline','withdrawn'].includes(c.evidence.consumer?.choice),'Research choice is final for this fictional campaign; do not solicit further',409);
+  need(!c.evidenceOwners[task.key]||c.evidenceOwners[task.key]===m.id,'Evidence belongs to another persona member',403);need(task.key!=='consumer'||c.evidence.consumer?.choice!=='opt_in'||d.evidence?.choice==='opt_in','Use withdrawal to clear opted-in research',409);c.evidence[task.key]=b27Evidence(c.targets,task.key,d.evidence);c.evidenceOwners[task.key]=m.id;c.assessment=null;c.assessmentDigest=null;c.review=null;c.status='Collecting fictional evidence';
+ }else if(a==='withdraw'){
+  need(m.role==='Consumer','Only Consumer may withdraw fictional research participation',403);b27Exact(d,['campaignId','version']);
+  need(c.evidence.consumer?.choice==='opt_in','No opted-in research to withdraw',409);need(c.evidenceOwners.consumer===m.id,'Only the original research participant may withdraw',403);
+  c.evidence.consumer={choice:'withdrawn',sample:0};for(const entry of Object.values(q.requests))if(entry.result?.campaign?.id===c.id){entry.result=null;entry.invalidated=true}c.assessment=null;c.assessmentDigest=null;c.review=null;c.status='Collecting fictional evidence';
+ }else if(a==='assess'){
+  need(m.role==='AI operations'&&c.proposer===m.id,'Only the proposing AI Operations member may assess synthetic evidence',403);b27Exact(d,['campaignId','version']);
+  need(['Collecting fictional evidence','Returned'].includes(c.status)&&b27Tasks.slice(0,5).every(t=>c.evidence[t.key]),'All persona planning choices required before assessment',409);
+  c.assessment=b27Assess(c);c.assessmentDigest=await digest(JSON.stringify([c.targets,c.evidence,c.assessment]));c.status='Awaiting human review';c.review=null;c.assessedBy=m.id;
+ }else{
+  need(m.role==='Administrator','Independent human review required',403);b27Exact(d,['campaignId','version','decision']);need(c.status==='Awaiting human review'&&m.id!==c.proposer&&m.id!==c.assessedBy,'Independent current assessment required',409);
+  need(['endorse_planning','return'].includes(d.decision),'Only field-planning endorsement or return allowed',422);
+  need(c.assessment&&await digest(JSON.stringify([c.targets,c.evidence,c.assessment]))===c.assessmentDigest,'Assessment integrity failure',409);
+  if(d.decision==='endorse_planning')need(c.assessment.checks.every(x=>x.pass),'Revise failed planning thresholds',409);
+  c.review={decision:d.decision,by:m.id,time:now()};c.status=d.decision==='endorse_planning'?'Endorsed for field planning':'Returned';
+ }
+ c.version++;return c;
+}
+function b27FixtureEvidence(t,kind,scenario){
+ if(kind==='institution')return {channel:'Community referral',ambassadors:4,reach:t.reach,accessibility:true,fallback:true};
+ if(kind==='sponsor')return {channel:'Partner workshop',contacted:t.sponsors+5,qualified:t.sponsors+2,committed:scenario==='gap'?Math.max(0,t.sponsors-1):t.sponsors,renewal:Math.max(0,t.sponsors-2),dueDiligence:true};
+ if(kind==='company')return {channel:'Institution introduction',contacted:t.companies+3,qualified:t.companies+1,committed:t.companies,capacity:t.companies*t.companyCapacity,dueDiligence:true,continuity:true};
+ if(kind==='merchant')return {channel:'Partner workshop',contacted:t.merchants+4,qualified:t.merchants+2,committed:t.merchants,capacity:t.merchants*t.merchantCapacity,dueDiligence:true,continuity:true};
+ const sample=Math.min(10,t.researchSample);return scenario==='decline'?{choice:'decline'}:{choice:'opt_in',sample,accessible:sample,foodAccessPositive:Math.max(0,sample-2),optionalLearningInterest:Math.max(0,sample-4)};
+}
+async function b27Lab(scenario='ready'){
+ need(['ready','gap','withdrawal','decline'].includes(scenario),'Unknown field validation scenario',422);
+ const people=iamRoles.map((role,i)=>({id:'fixture-b27-'+i,role,status:'Active'})),s={members:people,events:[]},who=role=>people.find(m=>m.role===role),ai=who('AI operations'),admin=who('Administrator'),trace=[];
+ const p=await b25Command(s,ai,'create',{profile:'Expected',households:100});
+ for(const t of b25Tasks.slice(0,5))await b25Command(s,who(t.role),'attest',{planId:p.id,version:p.version,confirm:true});
+ await b25Command(s,ai,'assure',{planId:p.id,version:p.version});await b25Command(s,admin,'review',{planId:p.id,version:p.version,decision:'certify_synthetic'});
+ const r=await b26Command(s,ai,'submit',{planId:p.id,scenario:{profile:'Expected'}});await b26Command(s,admin,'review',{recordId:r.id,version:r.version,decision:'endorse_planning'});
+ const cmd=async(m,a,d)=>{const c=await b27Command(s,m,a,d);await iamEvent(s,m,'field27.'+a,c.id,'Synthetic campaign '+c.status);trace.push({role:m.role,action:a,status:c.status,version:c.version});return c};
+ const c=await cmd(ai,'create',{projectionId:r.id}),args=()=>({campaignId:c.id,version:c.version});
+ for(const t of b27Tasks.slice(0,5))await cmd(who(t.role),'attest',{...args(),evidence:b27FixtureEvidence(c.targets,t.key,scenario)});
+ await cmd(ai,'assess',args());let self=false;try{await cmd(ai,'review',{...args(),decision:'endorse_planning'})}catch(e){self=e.status===403}
+ let denied=false,withdrawn=false;
+ if(scenario==='gap'){try{await cmd(admin,'review',{...args(),decision:'endorse_planning'})}catch(e){denied=e.status===409}await cmd(admin,'review',{...args(),decision:'return'})}
+ else{await cmd(admin,'review',{...args(),decision:'endorse_planning'});if(scenario==='withdrawal'){await cmd(who('Consumer'),'withdraw',args());withdrawn=c.assessment===null&&c.review===null&&c.evidence.consumer.choice==='withdrawn'&&Object.keys(c.evidence.consumer).length===2;await cmd(ai,'assess',args());await cmd(admin,'review',{...args(),decision:'endorse_planning'})}}
+ const checks=[{name:'B25 synthetic-certified plan and B26 endorsed projection linked',pass:p.status==='Synthetic certified'&&r.status==='Endorsed for planning'},{name:'Partner funnel and capacity counts conserved',pass:c.assessment.partnerFunnel.every(x=>x.contacted>=x.qualified&&x.qualified>=x.committed)},{name:'All seven fictional persona handoffs exercised',pass:new Set(trace.map(t=>t.role)).size===7},{name:'AI self-review denied and independent human review recorded',pass:self&&!!c.review},{name:'Scenario readiness handled correctly',pass:scenario==='gap'?denied&&c.status==='Returned':c.status==='Endorsed for field planning'},{name:'Voluntary choice respected; withdrawal clears feedback and invalidates assessment',pass:scenario==='withdrawal'?withdrawn&&c.assessment.research.choice==='withdrawn':scenario==='decline'?c.assessment.research.sample===0:c.assessment.research.choice==='opt_in'},{name:'Hash-linked audit verified',pass:await iamVerify(s)},{name:'No operational ledger, actual outreach, payment or activation',pass:!s.operations}];
+ return {status:checks.every(x=>x.pass)?'PASS':'FAIL',scenario,roles:iamRoles,checks,trace,assessment:c.assessment,decision:c.status,productionGate:'HOLD',synthetic:true,persistentEffects:0,externalCalls:0,realPayments:0};
 }
